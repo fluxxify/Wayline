@@ -10,6 +10,10 @@ dist-ssr/
 .env.local
 .env.*.local
 
+# Android release signing keys (NEVER commit)
+*.jks
+*.keystore
+
 # TypeScript build cache
 *.tsbuildinfo
 

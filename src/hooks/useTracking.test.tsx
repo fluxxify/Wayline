@@ -232,4 +232,42 @@ describe('useTracking Lifecycle, Timers & Recovery (Automated Tests)', () => {
     expect(result.current.status).toBe('interrupted');
     expect(result.current.interruptionNotice).toContain('Session restored');
   });
+
+  it('cleanly restarts GPS watcher and reacquires fix when refreshGps() is triggered', async () => {
+    const provider = new ControlledTestLocationProvider();
+    const { result } = renderHook(() =>
+      useTracking({
+        activity: 'motorcycle',
+        gpsPreferences: DEFAULT_USER_SETTINGS.gps_preferences,
+        provider,
+        database: testDb,
+      })
+    );
+
+    act(() => {
+      result.current.startGpsPreview();
+    });
+    expect(provider.watchCalls).toBe(1);
+
+    // Simulate GPS initially unavailable
+    act(() => {
+      provider.emitError({
+        code: 'position_unavailable',
+        title: 'GPS Signal Unavailable',
+        message: 'Location disabled',
+        timestamp: Date.now(),
+        recoverable: true,
+      });
+    });
+    expect(result.current.gpsError?.code).toBe('position_unavailable');
+
+    // Trigger refreshGps() after user toggles Location ON
+    await act(async () => {
+      await result.current.refreshGps();
+    });
+
+    expect(provider.watchCalls).toBe(2);
+    expect(result.current.gpsError).toBeNull();
+    expect(result.current.currentPosition?.latitude).toBe(14.5995);
+  });
 });

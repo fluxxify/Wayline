@@ -79,6 +79,7 @@ export function useTracking({
   const [permission, setPermission] = useState<GpsPermissionState>('unknown');
   const [signalQuality, setSignalQuality] = useState<GpsSignalQuality>('searching');
   const [gpsError, setGpsError] = useState<GpsErrorInfo | null>(null);
+  const [isRefreshingGps, setIsRefreshingGps] = useState(false);
   const [lastRejectionReason, setLastRejectionReason] = useState<PointRejectionReason | null>(null);
   const [rejectedPointCount, setRejectedPointCount] = useState(0);
 
@@ -111,10 +112,15 @@ export function useTracking({
   const pointsRef = useRef<TrackPoint[]>([]);
   const lastFixReceivedAtRef = useRef<number | null>(null);
   const hiddenAtRef = useRef<number | null>(null);
+  const previewActiveRef = useRef<boolean>(false);
+  const gpsErrorRef = useRef<GpsErrorInfo | null>(null);
+  const currentPositionRef = useRef<GpsReading | null>(null);
 
   statusRef.current = status;
   activityRef.current = activity;
   prefsRef.current = gpsPreferences;
+  gpsErrorRef.current = gpsError;
+  currentPositionRef.current = currentPosition;
 
   // Query initial GPS permission
   useEffect(() => {
@@ -359,6 +365,7 @@ export function useTracking({
 
   // Ensure live GPS watcher runs while on Live Tracking screen or during an active session
   const startGpsPreview = useCallback(() => {
+    previewActiveRef.current = true;
     if (providerRef.current.isWatching()) return true;
     setSignalQuality((prev) => (prev === 'denied' ? 'denied' : 'searching'));
     return providerRef.current.startWatching(
@@ -375,11 +382,103 @@ export function useTracking({
   }, [handleIncomingReading, handleLocationError]);
 
   const stopGpsPreview = useCallback(() => {
+    previewActiveRef.current = false;
     // Only stop watcher when no journey is currently active
     if (statusRef.current === 'idle') {
       providerRef.current.stopWatching();
     }
   }, []);
+
+  /**
+   * Cleanly restarts the GPS watcher and requests a fresh position fix.
+   * Solves Android/browser cases where Location was toggled ON after opening the app.
+   */
+  const refreshGps = useCallback(async () => {
+    setIsRefreshingGps(true);
+    setSignalQuality('searching');
+    setGpsError((prev) => (prev?.code === 'browser_suspended' ? prev : null));
+
+    try {
+      // Tear down any stale watcher handle before re-subscribing
+      providerRef.current.stopWatching();
+
+      const watchOptions = {
+        enableHighAccuracy: prefsRef.current.enableHighAccuracy,
+        maximumAge: 0,
+        timeout: prefsRef.current.gpsTimeoutMs,
+      };
+
+      providerRef.current.startWatching(watchOptions, {
+        onPosition: handleIncomingReading,
+        onError: handleLocationError,
+      });
+
+      // Also nudge hardware for an immediate single fix on web browsers
+      if (!providerRef.current.supportsTrueBackgroundExecution && providerRef.current.isSupported()) {
+        try {
+          const reading = await providerRef.current.getCurrentPosition(watchOptions);
+          handleIncomingReading(reading);
+        } catch (err) {
+          handleLocationError(err as GpsErrorInfo);
+        }
+      }
+    } finally {
+      window.setTimeout(() => setIsRefreshingGps(false), 600);
+    }
+  }, [handleIncomingReading, handleLocationError]);
+
+  // Automatic GPS refresh when user turns Location ON (returns from quick-settings / Android settings)
+  // or while waiting for initial GPS lock / recovering from GPS error
+  useEffect(() => {
+    const autoRecoverGps = () => {
+      if (!previewActiveRef.current && statusRef.current === 'idle') return;
+      const now = Date.now();
+      const staleFix =
+        lastFixReceivedAtRef.current === null || now - lastFixReceivedAtRef.current > 15_000;
+      const hasRecoverableGpsError = Boolean(
+        gpsErrorRef.current && gpsErrorRef.current.code !== 'browser_suspended'
+      );
+
+      if (!currentPositionRef.current || hasRecoverableGpsError || staleFix || !providerRef.current.isWatching()) {
+        void refreshGps();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        autoRecoverGps();
+      }
+    };
+
+    window.addEventListener('focus', autoRecoverGps);
+    window.addEventListener('online', autoRecoverGps);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // Periodic automatic retry every 10s when GPS has no fix yet or errored (e.g. user just toggled GPS ON)
+    const retryTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (!previewActiveRef.current && statusRef.current === 'idle') return;
+      const hasGpsIssue =
+        !currentPositionRef.current ||
+        Boolean(
+          gpsErrorRef.current &&
+            (gpsErrorRef.current.code === 'position_unavailable' ||
+              gpsErrorRef.current.code === 'timeout' ||
+              gpsErrorRef.current.code === 'signal_lost' ||
+              gpsErrorRef.current.code === 'permission_denied')
+        );
+      if (hasGpsIssue) {
+        void refreshGps();
+      }
+    }, 10_000);
+
+    return () => {
+      window.removeEventListener('focus', autoRecoverGps);
+      window.removeEventListener('online', autoRecoverGps);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(retryTimer);
+    };
+  }, [refreshGps]);
 
   // Timestamp-driven timer & GPS signal loss / heartbeat watchdog
   useEffect(() => {
@@ -824,6 +923,7 @@ export function useTracking({
     permission,
     signalQuality,
     gpsError,
+    isRefreshingGps,
     lastRejectionReason,
     rejectedPointCount,
     currentPosition,
@@ -842,6 +942,7 @@ export function useTracking({
     supportsTrueBackgroundExecution: providerRef.current.supportsTrueBackgroundExecution,
     startGpsPreview,
     stopGpsPreview,
+    refreshGps,
     startTracking,
     pauseTracking,
     resumeTracking,

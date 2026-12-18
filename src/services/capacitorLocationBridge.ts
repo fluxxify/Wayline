@@ -229,6 +229,13 @@ export class CapacitorBackgroundGeolocationProvider implements LocationProvider 
         },
         (location, error) => {
           if (error) {
+            // If Android rejected permission or location is disabled, release watcher handle
+            // so automatic refresh / manual retry can cleanly re-subscribe once GPS is turned on.
+            if (error.code === 'NOT_AUTHORIZED' && this.activeWatcherId !== null) {
+              const staleId = this.activeWatcherId;
+              this.activeWatcherId = null;
+              void this.plugin.removeWatcher({ id: staleId });
+            }
             callbacks.onError(mapNativeError(error));
             return;
           }

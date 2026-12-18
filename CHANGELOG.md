@@ -2,6 +2,21 @@
 
 All notable changes to **WAYLINE** are documented in this file.
 
+## [2.1.1] - 2026-12-18
+
+### Bug Fixes & GPS Reliability
+- Fixed Android/browser GPS lock recovery when Location is toggled ON after opening the app:
+  - Added `refreshGps()` in `useTracking.ts` that cleanly tears down stale watcher handles, re-subscribes `watchPosition`/`addWatcher`, and triggers a fresh position fix.
+  - Added automatic GPS recovery on app foreground/focus (`visibilitychange`, `window.focus`, `online`) plus a 10-second automatic retry loop while waiting for initial GPS lock or recovering from GPS errors.
+  - Released stale Capacitor watcher handle on `NOT_AUTHORIZED` in `capacitorLocationBridge.ts`.
+  - Added a dedicated **GPS Refresh** floating button and universal **Refresh GPS** action button inside every GPS error banner in `LiveTracking.tsx`.
+
+### Release Signing & Web PWA Deployment
+- Configured conditional Android Release APK signing in `android/app/build.gradle` (`versionCode 2`, `versionName "2.1.1"`) and `.github/workflows/android-apk.yml` (`assembleRelease` when `ANDROID_KEYSTORE_BASE64` secrets are set, with clean fallback to `assembleDebug`).
+- Added automated **GitHub Pages Web PWA deployment** (`.github/workflows/deploy-pwa.yml`), plus `vercel.json` and `public/_redirects` for 1-click Vercel / Cloudflare Pages / Netlify HTTPS deployment.
+- Made Vite `base` path and PWA manifest dynamic via `VITE_BASE_PATH` so the same build works on both root domains (`/`) and GitHub Pages subpaths (`/Wayline/`).
+- Added automated test for `refreshGps()` recovery in `src/hooks/useTracking.test.tsx` (20/20 tests passing).
+
 ## [2.1.0] - 2026-12-18
 
 ### Native Android & Screen-Off Background GPS (Phase 10)

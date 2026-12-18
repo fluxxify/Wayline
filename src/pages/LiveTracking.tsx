@@ -7,6 +7,7 @@ import {
   MapPin,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Square,
@@ -126,6 +127,16 @@ export function LiveTracking({
   const handleRecenter = () => {
     setAutoFollow(true);
     setRecenterSignal((n) => n + 1);
+    if (!tracker.currentPosition) {
+      void tracker.refreshGps();
+    }
+  };
+
+  const handleRefreshGps = () => {
+    setAutoFollow(true);
+    setRecenterSignal((n) => n + 1);
+    void tracker.refreshGps();
+    onNotify('info', 'Refreshing GPS signal…');
   };
 
   const handleCycleStyle = () => {
@@ -317,26 +328,28 @@ export function LiveTracking({
               title={tracker.gpsError.title}
               message={tracker.gpsError.message}
               action={
-                tracker.gpsError.code === 'permission_denied' ? (
-                  <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleRefreshGps}
+                    disabled={tracker.isRefreshingGps}
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${tracker.isRefreshingGps ? 'animate-spin' : ''}`}
+                    />
+                    {tracker.isRefreshingGps ? 'Refreshing…' : 'Refresh GPS'}
+                  </Button>
+                  {tracker.supportsTrueBackgroundExecution && (
                     <Button
                       size="sm"
-                      variant="secondary"
-                      onClick={() => tracker.startGpsPreview()}
+                      variant="primary"
+                      onClick={() => void openNativeLocationSettings()}
                     >
-                      Retry GPS Permission
+                      Open App Location Settings
                     </Button>
-                    {tracker.supportsTrueBackgroundExecution && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => void openNativeLocationSettings()}
-                      >
-                        Open App Location Settings
-                      </Button>
-                    )}
-                  </div>
-                ) : undefined
+                  )}
+                </div>
               }
             />
           </div>
@@ -375,6 +388,18 @@ export function LiveTracking({
           <span className="text-[9px] font-bold mt-0.5 leading-none">
             {tracker.wakeLockActive ? 'Awake' : keepScreenAwake ? 'Wake' : 'Sleep'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleRefreshGps}
+          title="Refresh GPS signal"
+          className="w-12 h-12 rounded-2xl bg-[#081021]/92 hover:bg-[#112240] backdrop-blur-xl border border-[#1e3358] text-slate-200 flex flex-col items-center justify-center shadow-xl transition cursor-pointer"
+        >
+          <RefreshCw
+            className={`w-4 h-4 text-emerald-400 ${tracker.isRefreshingGps ? 'animate-spin' : ''}`}
+          />
+          <span className="text-[9px] font-bold mt-0.5 leading-none">GPS</span>
         </button>
 
         <button

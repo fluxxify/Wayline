@@ -77,7 +77,7 @@ export function AppShell({
         <div className="px-6 py-6 border-b border-[#162646]">
           <div className="flex items-center gap-3">
             <img
-              src="/icons/wayline-mark.svg"
+              src={`${import.meta.env.BASE_URL}icons/wayline-mark.svg`}
               alt="WAYLINE logo"
               className="w-10 h-10 rounded-xl shadow-md shadow-blue-950/60"
             />

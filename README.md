@@ -15,13 +15,11 @@
    - **Location → Allow all the time** *(para tuloy-tuloy kahit naka-off/lock ang screen)*
    - **Notifications → Allow** *(para sa Android Foreground GPS tracking notification)*
 
-### iPhone / iPad (PWA)
-1. Buksan ang deployed HTTPS link ng WAYLINE sa **Safari**.
-2. I-tap ang **Share (`↑`)** → **Add to Home Screen** → **Add**.
-
-### Windows 11 / Laptop (Desktop PWA)
-1. Buksan ang WAYLINE sa **Chrome** o **Edge**.
-2. I-click ang **Install** icon sa address bar (o ang **Install App** button sa **Settings**).
+### Web App (PWA — Zero "Unknown Source" Warning on Android, iPhone & Windows)
+- **Live Web PWA (GitHub Pages):** https://fluxxify.github.io/Wayline/ *(enable GitHub Pages → Source: **GitHub Actions** once in Repo Settings → Pages)*
+- **Or 1-Click Deploy on Vercel / Cloudflare Pages:** Connect `fluxxify/Wayline` (includes `vercel.json` and `public/_redirects` pre-configured).
+- **iPhone / iPad (Safari):** Open the HTTPS link → Tap **Share (`↑`)** → **Add to Home Screen**.
+- **Android / Windows (Chrome/Edge):** Open the HTTPS link → Tap **Install App**.
 
 ---
 
@@ -188,7 +186,16 @@ Output is written to `dist/`, including `dist/sw.js`, `dist/manifest.webmanifest
 4. In Android Studio, select **Build → Build Bundle(s) / APK(s) → Build APK(s)** (or connect your Android phone via USB Debugging and press **Run**).
 5. On your Android phone, grant **Location → Allow all the time** and allow notifications so Android's Foreground Location Service stays active while the screen is locked.
 
-### Option B — Cloud APK Build via GitHub Actions (No Android Studio Needed)
-1. Push this repository to GitHub (`main` branch).
-2. Open **Actions → Build WAYLINE Android APK** (configured in `.github/workflows/android-apk.yml`).
-3. Download the `wayline-android-debug-apk` artifact (`app-debug.apk`) and install it on your Android phone.
+### Option B — Cloud APK Build via GitHub Actions (Signed Release or Debug APK)
+1. Push to `main` — `.github/workflows/android-apk.yml` automatically compiles and publishes `WAYLINE-Android.apk` to **GitHub Releases (`latest`)**.
+2. **To enable Signed Release APK (recommended for public sharing):**
+   - Generate a private Android release keystore locally (never commit `.jks` files):
+     ```bash
+     keytool -genkey -v -keystore wayline-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias wayline
+     ```
+   - Base64-encode `wayline-release.jks` and add these 4 **Repository Secrets** in GitHub (`Settings → Secrets and variables → Actions`):
+     - `ANDROID_KEYSTORE_BASE64`
+     - `ANDROID_KEYSTORE_PASSWORD`
+     - `ANDROID_KEY_ALIAS` (e.g., `wayline`)
+     - `ANDROID_KEY_PASSWORD`
+   - Re-run **Build WAYLINE Android APK** — it will automatically build and publish a **Signed Release APK**!

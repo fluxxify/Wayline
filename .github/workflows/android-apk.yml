@@ -44,33 +44,63 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Compile Android Debug APK
+      - name: Decode Release Keystore (if configured in GitHub Secrets)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/wayline-release.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compile Android Signed Release APK
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: android
+        env:
+          WAYLINE_KEYSTORE_PATH: ${{ github.workspace }}/android/wayline-release.jks
+          WAYLINE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          WAYLINE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          WAYLINE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../WAYLINE-Android.apk
+
+      - name: Compile Android Debug APK (fallback when release keystore secrets are not yet set)
+        if: steps.signing.outputs.signed != 'true'
         working-directory: android
         run: |
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew assembleDebug
-
-      - name: Prepare WAYLINE-Android.apk
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk WAYLINE-Android.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../WAYLINE-Android.apk
 
       - name: Upload WAYLINE Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wayline-android-debug-apk
+          name: wayline-android-apk
           path: WAYLINE-Android.apk
 
       - name: Publish WAYLINE-Android.apk to GitHub Releases (Easy 1-Click Download)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
+          BUILD_TYPE="Debug APK"
+          if [ "$IS_SIGNED" = "true" ]; then
+            BUILD_TYPE="Signed Release APK"
+          fi
+          NOTES="Latest WAYLINE Android build (${BUILD_TYPE}, commit ${GITHUB_SHA::7}). Tap **WAYLINE-Android.apk** below on your Android phone to download and install. Supports offline IndexedDB recording, auto GPS refresh, and screen-off background GPS (Foreground Service)."
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest WAYLINE-Android.apk --clobber
-            gh release edit latest --target "$GITHUB_SHA" --notes "Latest WAYLINE Android build (commit ${GITHUB_SHA::7}). Tap **WAYLINE-Android.apk** below on your Android phone to download and install. Supports offline IndexedDB recording and screen-off background GPS (Foreground Service)."
+            gh release edit latest --target "$GITHUB_SHA" --notes "$NOTES"
           else
             gh release create latest WAYLINE-Android.apk \
               --target "$GITHUB_SHA" \
               --title "WAYLINE Android App (Latest)" \
-              --notes "Latest WAYLINE Android build (commit ${GITHUB_SHA::7}). Tap **WAYLINE-Android.apk** below on your Android phone to download and install. Supports offline IndexedDB recording and screen-off background GPS (Foreground Service)."
+              --notes "$NOTES"
           fi
