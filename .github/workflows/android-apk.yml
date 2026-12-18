@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -48,8 +51,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Prepare WAYLINE-Android.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk WAYLINE-Android.apk
+
       - name: Upload WAYLINE Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: wayline-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: WAYLINE-Android.apk
+
+      - name: Publish WAYLINE-Android.apk to GitHub Releases (Easy 1-Click Download)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest WAYLINE-Android.apk --clobber
+            gh release edit latest --target "$GITHUB_SHA" --notes "Latest WAYLINE Android build (commit ${GITHUB_SHA::7}). Tap **WAYLINE-Android.apk** below on your Android phone to download and install. Supports offline IndexedDB recording and screen-off background GPS (Foreground Service)."
+          else
+            gh release create latest WAYLINE-Android.apk \
+              --target "$GITHUB_SHA" \
+              --title "WAYLINE Android App (Latest)" \
+              --notes "Latest WAYLINE Android build (commit ${GITHUB_SHA::7}). Tap **WAYLINE-Android.apk** below on your Android phone to download and install. Supports offline IndexedDB recording and screen-off background GPS (Foreground Service)."
+          fi

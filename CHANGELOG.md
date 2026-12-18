@@ -10,7 +10,7 @@ All notable changes to **WAYLINE** are documented in this file.
 - Updated `useTracking.ts`, `LiveTracking.tsx`, and `Settings.tsx` to detect native Capacitor execution, display **"Native Background GPS Active"** status, avoid false screen-lock interruption banners during native foreground-service tracking, and provide a one-tap **Open App Location Settings** button.
 - Created `capacitor.config.ts` (`app.wayline.tracker`) and generated the native `android/` project (`npx cap add android` + `npx cap sync android`).
 - Configured `android/app/src/main/AndroidManifest.xml` with `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`, and `WAKE_LOCK`, plus WAYLINE brand colors in `android/app/src/main/res/values/colors.xml`.
-- Added GitHub Actions cloud APK build workflow (`.github/workflows/android-apk.yml`) so an installable `app-debug.apk` can be built even without local Android Studio / JDK.
+- Added GitHub Actions cloud APK build workflow (`.github/workflows/android-apk.yml`) publishing `WAYLINE-Android.apk` directly to GitHub Releases (`latest`) for 1-click Android download (no unzip needed), plus prominent install links in `README.md` and `Settings.tsx`.
 - Added 3 automated tests in `src/services/capacitorLocationBridge.test.ts` (total automated suite: 19/19 passing).
 
 ## [2.0.0] - 2026-12-18

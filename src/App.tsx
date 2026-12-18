@@ -302,6 +302,9 @@ export default function App() {
             onSyncNow={() => runCloudSync(false)}
             onAuthChanged={refreshAuth}
             onClearLocalData={handleClearLocalData}
+            canInstallPwa={pwa.canInstall}
+            isPwaInstalled={pwa.isInstalled}
+            onInstallPwa={pwa.promptInstall}
             onNotify={pushToast}
           />
         )}

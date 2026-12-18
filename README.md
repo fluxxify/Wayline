@@ -1,9 +1,31 @@
 # WAYLINE
 ### Every Move. Every Route. Every Journey.
 
-**WAYLINE** is a personal GPS location, route, and journey tracking Progressive Web Application (PWA) designed for walking, running, motorcycle rides, car travel, commuting, and other personal journeys.
+**WAYLINE** is a personal GPS location, route, and journey tracking application for walking, running, motorcycle rides, car travel, commuting, and other personal journeys.
 
-Built mobile-first with an offline-first IndexedDB storage engine (Dexie.js), interactive OpenStreetMap navigation (React Leaflet), real Haversine distance & GPS drift filtering, Supabase PostgreSQL cloud synchronization with Row Level Security (RLS), and full PWA installability.
+---
+
+## Quick Download & Install (Pinakamadaling Paraan)
+
+### Android Phone (Recommended — Offline + Screen-Off Background GPS)
+1. **Direct Download Link:** [**Download WAYLINE-Android.apk (Latest Release)**](https://github.com/fluxxify/Wayline/releases/latest)
+   - *(Sa GitHub page, pwede mo ring i-click ang **Releases** sa kanang side → tap **`WAYLINE-Android.apk`** — hindi na kailangan mag-unzip!)*
+2. I-tap ang na-download na `WAYLINE-Android.apk` sa Android phone mo at i-click ang **Install** *(enable "Install unknown apps" kung mag-prompt)*.
+3. Sa unang gamit ng **Start Journey**, i-allow ang:
+   - **Location → Allow all the time** *(para tuloy-tuloy kahit naka-off/lock ang screen)*
+   - **Notifications → Allow** *(para sa Android Foreground GPS tracking notification)*
+
+### iPhone / iPad (PWA)
+1. Buksan ang deployed HTTPS link ng WAYLINE sa **Safari**.
+2. I-tap ang **Share (`↑`)** → **Add to Home Screen** → **Add**.
+
+### Windows 11 / Laptop (Desktop PWA)
+1. Buksan ang WAYLINE sa **Chrome** o **Edge**.
+2. I-click ang **Install** icon sa address bar (o ang **Install App** button sa **Settings**).
+
+---
+
+Built mobile-first with an offline-first IndexedDB storage engine (Dexie.js), interactive OpenStreetMap navigation (React Leaflet), real Haversine distance & GPS drift filtering, Supabase PostgreSQL cloud synchronization with Row Level Security (RLS), Capacitor Android Foreground Service background GPS, and full PWA installability.
 
 ---
 
