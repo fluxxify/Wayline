@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { AppShell } from './components/layout/AppShell';
 import { ToastStack, type ToastMessage } from './components/ui/DesignSystem';
@@ -46,6 +46,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const syncInFlightRef = useRef(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const { isOnline } = useNetworkStatus();
@@ -85,6 +86,8 @@ export default function App() {
 
   const runCloudSync = useCallback(
     async (silent = false) => {
+      if (syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
       setSyncing(true);
       try {
         const res = await syncPendingChanges();
@@ -102,6 +105,7 @@ export default function App() {
           }
         }
       } finally {
+        syncInFlightRef.current = false;
         setSyncing(false);
       }
     },
@@ -196,6 +200,9 @@ export default function App() {
   };
 
   const handleClearLocalData = async () => {
+    if (tracker.status !== 'idle') {
+      await tracker.cancelTracking();
+    }
     await clearAllLocalData();
     setSelectedTrip(null);
     await refreshLocalData();

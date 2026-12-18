@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Cloud,
   CloudOff,
@@ -84,6 +84,10 @@ export function Settings({
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [confirmWipeOpen, setConfirmWipeOpen] = useState(false);
+
+  useEffect(() => {
+    setDisplayName(settings.display_name);
+  }, [settings.display_name]);
 
   const handleProfileSave = async (e: FormEvent) => {
     e.preventDefault();

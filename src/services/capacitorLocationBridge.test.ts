@@ -52,11 +52,11 @@ describe('CapacitorBackgroundGeolocationProvider (Phase 10 Automated Tests)', ()
     expect(provider.supportsTrueBackgroundExecution).toBe(true);
 
     const started = provider.startWatching(
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000, backgroundMode: true },
       { onPosition, onError }
     );
     const duplicate = provider.startWatching(
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000, backgroundMode: true },
       { onPosition, onError }
     );
 
@@ -133,5 +133,50 @@ describe('CapacitorBackgroundGeolocationProvider (Phase 10 Automated Tests)', ()
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'unsupported' })
     );
+  });
+
+  it('omits background notification during idle preview and safely disposes superseded watchers on rapid restart', async () => {
+    let resolveFirst!: (id: string) => void;
+    let resolveSecond!: (id: string) => void;
+    let callNum = 0;
+
+    const addWatcher = vi.fn((_opts: WatcherOptions) => {
+      callNum += 1;
+      return new Promise<string>((resolve) => {
+        if (callNum === 1) resolveFirst = resolve;
+        else resolveSecond = resolve;
+      });
+    });
+    const removeWatcher = vi.fn(async () => {});
+    const plugin: BackgroundGeolocationPlugin = {
+      addWatcher,
+      removeWatcher,
+      openSettings: vi.fn(async () => {}),
+    };
+
+    const provider = new CapacitorBackgroundGeolocationProvider(plugin, () => true);
+
+    // Preview mode (backgroundMode: false) — no persistent recording notification
+    provider.startWatching(
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000, backgroundMode: false },
+      { onPosition: vi.fn(), onError: vi.fn() }
+    );
+    expect(addWatcher.mock.calls[0][0].backgroundTitle).toBeUndefined();
+
+    // Rapid stop + start before first addWatcher resolves
+    provider.stopWatching();
+    provider.startWatching(
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000, backgroundMode: true },
+      { onPosition: vi.fn(), onError: vi.fn() }
+    );
+
+    resolveFirst('stale-watcher-1');
+    resolveSecond('active-watcher-2');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Stale watcher must be disposed automatically, leaving only active-watcher-2
+    expect(removeWatcher).toHaveBeenCalledWith({ id: 'stale-watcher-1' });
+    expect(provider.isWatching()).toBe(true);
   });
 });

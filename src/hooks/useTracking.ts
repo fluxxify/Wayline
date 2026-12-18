@@ -373,6 +373,7 @@ export function useTracking({
         enableHighAccuracy: prefsRef.current.enableHighAccuracy,
         maximumAge: 1500,
         timeout: prefsRef.current.gpsTimeoutMs,
+        backgroundMode: statusRef.current === 'recording',
       },
       {
         onPosition: handleIncomingReading,
@@ -391,9 +392,10 @@ export function useTracking({
 
   /**
    * Cleanly restarts the GPS watcher and requests a fresh position fix.
-   * Solves Android/browser cases where Location was toggled ON after opening the app.
+   * Solves Android/browser cases where Location was toggled ON after opening the app,
+   * and switches cleanly between foreground preview and native background Foreground Service.
    */
-  const refreshGps = useCallback(async () => {
+  const refreshGps = useCallback(async (forceBackgroundMode?: boolean) => {
     setIsRefreshingGps(true);
     setSignalQuality('searching');
     setGpsError((prev) => (prev?.code === 'browser_suspended' ? prev : null));
@@ -406,6 +408,7 @@ export function useTracking({
         enableHighAccuracy: prefsRef.current.enableHighAccuracy,
         maximumAge: 0,
         timeout: prefsRef.current.gpsTimeoutMs,
+        backgroundMode: forceBackgroundMode ?? statusRef.current === 'recording',
       };
 
       providerRef.current.startWatching(watchOptions, {
@@ -454,18 +457,20 @@ export function useTracking({
     window.addEventListener('online', autoRecoverGps);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // Periodic automatic retry every 10s when GPS has no fix yet or errored (e.g. user just toggled GPS ON)
+    // Periodic automatic retry every 10s when GPS has no fix yet or errored
+    // Note: Intentionally excludes 'permission_denied' to avoid spamming OS permission popups.
     const retryTimer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       if (!previewActiveRef.current && statusRef.current === 'idle') return;
+      if (gpsErrorRef.current?.code === 'permission_denied') return;
+
       const hasGpsIssue =
         !currentPositionRef.current ||
         Boolean(
           gpsErrorRef.current &&
             (gpsErrorRef.current.code === 'position_unavailable' ||
               gpsErrorRef.current.code === 'timeout' ||
-              gpsErrorRef.current.code === 'signal_lost' ||
-              gpsErrorRef.current.code === 'permission_denied')
+              gpsErrorRef.current.code === 'signal_lost')
         );
       if (hasGpsIssue) {
         void refreshGps();
@@ -688,7 +693,12 @@ export function useTracking({
     computeTimersNow(newSession, nowMs);
 
     await persistSessionSnapshot(newSession);
-    startGpsPreview();
+    if (providerRef.current.supportsTrueBackgroundExecution) {
+      // Elevate native Capacitor watcher into Foreground Location Service with persistent notification
+      await refreshGps(true);
+    } else {
+      startGpsPreview();
+    }
     await acquireWakeLock();
     return true;
   }, [
@@ -697,6 +707,7 @@ export function useTracking({
     currentPosition,
     database,
     persistSessionSnapshot,
+    refreshGps,
     startGpsPreview,
   ]);
 
@@ -725,8 +736,12 @@ export function useTracking({
     setCurrentSpeedMps(0);
     computeTimersNow(pausedSession, nowMs);
     await persistSessionSnapshot(pausedSession);
+    if (providerRef.current.supportsTrueBackgroundExecution) {
+      // Step down native Foreground Service while paused to save battery
+      await refreshGps(false);
+    }
     await releaseWakeLock();
-  }, [computeTimersNow, persistSessionSnapshot, releaseWakeLock]);
+  }, [computeTimersNow, persistSessionSnapshot, refreshGps, releaseWakeLock]);
 
   // Resume from paused OR interrupted state
   const resumeTracking = useCallback(async () => {
@@ -759,9 +774,13 @@ export function useTracking({
     computeTimersNow(resumedSession, nowMs);
 
     await persistSessionSnapshot(resumedSession);
-    startGpsPreview();
+    if (providerRef.current.supportsTrueBackgroundExecution) {
+      await refreshGps(true);
+    } else {
+      startGpsPreview();
+    }
     await acquireWakeLock();
-  }, [acquireWakeLock, computeTimersNow, persistSessionSnapshot, startGpsPreview]);
+  }, [acquireWakeLock, computeTimersNow, persistSessionSnapshot, refreshGps, startGpsPreview]);
 
   // Stop & prepare draft for saving (does not wipe until saved or discarded)
   const buildFinishedDraft = useCallback((): FinishedJourneyDraft | null => {
@@ -807,8 +826,15 @@ export function useTracking({
     setLastRejectionReason(null);
 
     await clearActiveSession(database);
+    if (providerRef.current.supportsTrueBackgroundExecution) {
+      if (previewActiveRef.current) {
+        await refreshGps(false);
+      } else {
+        providerRef.current.stopWatching();
+      }
+    }
     await releaseWakeLock();
-  }, [database, releaseWakeLock]);
+  }, [database, refreshGps, releaseWakeLock]);
 
   const finishAndSaveTrip = useCallback(
     async (metadata: {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -84,6 +84,7 @@ function MapBehaviorController({
   onUserPan?: () => void;
 }) {
   const map = useMap();
+  const lastRecenterRef = useRef<number>(recenterSignal);
 
   useMapEvents({
     dragstart: () => {
@@ -100,9 +101,10 @@ function MapBehaviorController({
     });
   }, [autoFollow, currentPosition, map]);
 
-  // Manual recenter button trigger
+  // Manual recenter button trigger — fires ONLY when recenterSignal actually increments
   useEffect(() => {
-    if (recenterSignal === 0) return;
+    if (recenterSignal === 0 || recenterSignal === lastRecenterRef.current) return;
+    lastRecenterRef.current = recenterSignal;
     if (currentPosition) {
       map.flyTo([currentPosition.latitude, currentPosition.longitude], Math.max(map.getZoom(), 16), {
         duration: 0.55,

@@ -13,6 +13,8 @@ export interface WatchOptions {
   enableHighAccuracy: boolean;
   maximumAge: number;
   timeout: number;
+  /** Enables native Android Foreground Service / iOS background tracking when actively recording */
+  backgroundMode?: boolean;
 }
 
 export interface LocationProviderCallbacks {

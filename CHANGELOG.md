@@ -2,6 +2,18 @@
 
 All notable changes to **WAYLINE** are documented in this file.
 
+## [2.1.2] - 2026-12-18
+
+### Overall Codebase Audit & Hardening Fixes
+- **Eliminated Native Watcher Race Condition (`capacitorLocationBridge.ts`):** Added monotonic `watchEpoch` tracking so rapid `stopWatching()` → `startWatching()` calls during GPS refresh automatically dispose any superseded `addWatcher` promise with zero leaked foreground services.
+- **Foreground-Only Preview vs Recording Foreground Service (`gps.ts`, `capacitorLocationBridge.ts`, `useTracking.ts`):** Added `backgroundMode` to `WatchOptions` so the Android persistent `"WAYLINE — Recording Journey"` notification activates strictly during active recording and steps down when idle/paused/finished.
+- **Prevented Permission Dialog Spam (`useTracking.ts`):** Removed `permission_denied` from the 10-second auto-retry interval (auto-recovery still runs cleanly when returning from App Settings or via manual **Refresh GPS**).
+- **Fixed Android WebView GPX/CSV Export (`tripService.ts`):** Updated `downloadTextFile()` to use Web Share API (`navigator.share`) inside Capacitor Android WebView so GPX/CSV files actually save/share instead of being silently ignored by WebView `<a download>`.
+- **Guaranteed Instant Offline Save (`tripService.ts`):** Switched `saveTripAndQueueSync` from `auth.getUser()` (network call) to `auth.getSession()` (local cached JWT) so saving completed trips offline never hangs when Supabase is configured.
+- **Fixed Map Recenter Hijacking Pan (`WaylineMap.tsx`):** Added `lastRecenterRef` so clicking Recenter once does not override manual map dragging on subsequent GPS ticks.
+- **State & Concurrency Polish (`App.tsx`, `Settings.tsx`):** Added `syncInFlightRef` lock against concurrent cloud sync runs, synced `displayName` input after IndexedDB hydration, and cancelled any active session before wiping local data.
+- Added automated test for preview mode & superseded watcher race cleanup (`21/21` tests passing).
+
 ## [2.1.1] - 2026-12-18
 
 ### Bug Fixes & GPS Reliability

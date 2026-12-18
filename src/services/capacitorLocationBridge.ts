@@ -104,7 +104,7 @@ export class CapacitorBackgroundGeolocationProvider implements LocationProvider 
   private nativeCheck: () => boolean;
   private activeWatcherId: string | null = null;
   private pendingStart = false;
-  private stopRequestedBeforeResolve = false;
+  private watchEpoch = 0;
 
   constructor(
     pluginOverride?: BackgroundGeolocationPlugin,
@@ -196,7 +196,7 @@ export class CapacitorBackgroundGeolocationProvider implements LocationProvider 
   }
 
   public startWatching(
-    _options: WatchOptions,
+    options: WatchOptions,
     callbacks: LocationProviderCallbacks
   ): boolean {
     if (this.activeWatcherId !== null || this.pendingStart) {
@@ -214,46 +214,51 @@ export class CapacitorBackgroundGeolocationProvider implements LocationProvider 
       return false;
     }
 
+    const epoch = ++this.watchEpoch;
     this.pendingStart = true;
-    this.stopRequestedBeforeResolve = false;
 
-    void this.plugin
-      .addWatcher(
-        {
+    const watcherOptions = options.backgroundMode
+      ? {
           backgroundTitle: 'WAYLINE — Recording Journey',
           backgroundMessage:
             'GPS tracking is active even with your screen locked. Tap to return to WAYLINE.',
           requestPermissions: true,
           stale: false,
           distanceFilter: 2,
-        },
-        (location, error) => {
-          if (error) {
-            // If Android rejected permission or location is disabled, release watcher handle
-            // so automatic refresh / manual retry can cleanly re-subscribe once GPS is turned on.
-            if (error.code === 'NOT_AUTHORIZED' && this.activeWatcherId !== null) {
-              const staleId = this.activeWatcherId;
-              this.activeWatcherId = null;
-              void this.plugin.removeWatcher({ id: staleId });
-            }
-            callbacks.onError(mapNativeError(error));
-            return;
-          }
-          if (location) {
-            callbacks.onPosition(mapNativeLocation(location));
-          }
         }
-      )
+      : {
+          requestPermissions: true,
+          stale: false,
+          distanceFilter: 0,
+        };
+
+    void this.plugin
+      .addWatcher(watcherOptions, (location, error) => {
+        if (epoch !== this.watchEpoch) return;
+        if (error) {
+          if (error.code === 'NOT_AUTHORIZED' && this.activeWatcherId !== null) {
+            const staleId = this.activeWatcherId;
+            this.activeWatcherId = null;
+            void this.plugin.removeWatcher({ id: staleId });
+          }
+          callbacks.onError(mapNativeError(error));
+          return;
+        }
+        if (location) {
+          callbacks.onPosition(mapNativeLocation(location));
+        }
+      })
       .then((watcherId) => {
-        this.pendingStart = false;
-        if (this.stopRequestedBeforeResolve) {
-          this.stopRequestedBeforeResolve = false;
+        if (epoch !== this.watchEpoch) {
+          // A newer startWatching() or stopWatching() superseded this call — dispose immediately
           void this.plugin.removeWatcher({ id: watcherId });
           return;
         }
+        this.pendingStart = false;
         this.activeWatcherId = watcherId;
       })
       .catch((err) => {
+        if (epoch !== this.watchEpoch) return;
         this.pendingStart = false;
         this.activeWatcherId = null;
         callbacks.onError(
@@ -265,11 +270,8 @@ export class CapacitorBackgroundGeolocationProvider implements LocationProvider 
   }
 
   public stopWatching(): void {
-    if (this.pendingStart) {
-      this.stopRequestedBeforeResolve = true;
-      this.pendingStart = false;
-      return;
-    }
+    this.watchEpoch += 1;
+    this.pendingStart = false;
     if (this.activeWatcherId !== null) {
       const id = this.activeWatcherId;
       this.activeWatcherId = null;

@@ -23,6 +23,7 @@ import type {
   TripWithPoints,
   UserSettings,
 } from '../types/wayline';
+import { isNativeCapacitorRuntime } from './capacitorLocationBridge';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 
 export interface SyncRunResult {
@@ -45,8 +46,13 @@ export async function saveTripAndQueueSync(
   let userId = trip.user_id;
 
   if (client && !userId) {
-    const { data } = await client.auth.getUser();
-    userId = data.user?.id ?? null;
+    try {
+      // Use getSession() (reads local cached session with zero network call) so offline save is always instant
+      const { data } = await client.auth.getSession();
+      userId = data.session?.user?.id ?? null;
+    } catch {
+      userId = null;
+    }
   }
 
   const normalizedTrip: Trip = {
@@ -643,6 +649,25 @@ export function exportTripsSummaryToCsv(trips: Trip[]): string {
 
 export function downloadTextFile(filename: string, content: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
+
+  // Inside native Android Capacitor WebView, blob <a download> is often ignored;
+  // prefer Web Share API with File (or text) so Android opens the native Save/Share sheet.
+  if (isNativeCapacitorRuntime() && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    const file = new File([blob], filename, { type: mimeType });
+    const canShareFiles =
+      typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+    if (canShareFiles) {
+      void navigator.share({ title: filename, files: [file] }).catch(() => {
+        // User cancelled share sheet
+      });
+      return;
+    }
+    void navigator.share({ title: filename, text: content }).catch(() => {
+      // Fallback ignored if cancelled
+    });
+    return;
+  }
+
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
